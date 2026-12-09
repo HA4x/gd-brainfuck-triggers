@@ -18,6 +18,7 @@
         </div>
       </div>
       <div class="top-actions">
+        <a class="importer-link" href="https://github.com/HA4x/gd-brainfuck-importer" target="_blank" rel="noopener noreferrer">↗ Importador + descargas</a>
         <span class="status-pill"><i></i> 8-bit compiler</span>
         <button id="themeBtn" class="icon-btn" type="button" title="Cambiar contraste" aria-label="Cambiar contraste">◐</button>
       </div>
@@ -30,12 +31,18 @@
             <span class="eyebrow">ENTRADA</span>
             <h2>Pseudocódigo</h2>
           </div>
-          <select id="exampleSelect" aria-label="Ejemplos">
-            <option value="sum">Suma: a + b</option>
-            <option value="if">Condicional if</option>
-            <option value="loop">Bucle repeat</option>
-            <option value="text">Texto con out</option>
-          </select>
+          <div class="selectors">
+            <select id="exampleSelect" aria-label="Ejemplos">
+              <option value="sum">Suma: a + b</option>
+              <option value="if">Condicional if</option>
+              <option value="loop">Bucle repeat</option>
+              <option value="text">Texto con out</option>
+            </select>
+            <select id="inputMode" class="mode-select" aria-label="Modo de entrada">
+              <option value="pseudo">Pseudocódigo</option>
+              <option value="bf">Brainfuck directo</option>
+            </select>
+          </div>
         </div>
         <div class="editor-wrap">
           <div id="lineNumbers" class="line-numbers" aria-hidden="true">1</div>
@@ -45,6 +52,7 @@
           <span id="sourceMeta">1 línea · 0 variables</span>
           <button id="compileBtn" class="primary-btn" type="button"><span>Compilar</span><kbd>Ctrl ↵</kbd></button>
         </div>
+        <div id="inputWarning" class="input-warning" role="alert" hidden></div>
       </section>
 
       <section class="panel code-panel">
@@ -97,7 +105,10 @@
             <span class="eyebrow">GEOMETRY DASH</span>
             <h2>Triggers estructurados</h2>
           </div>
-          <button id="copyTextBtn" class="copy-btn inline" type="button">⧉ <span>Copiar lista</span></button>
+          <div class="gd-actions">
+            <button id="copyJsonBtn" class="copy-btn inline" type="button">⧉ <span>Copiar JSON</span></button>
+            <button id="downloadJsonBtn" class="copy-btn inline" type="button">↓ <span>Descargar JSON</span></button>
+          </div>
         </div>
         <div class="gd-summary">
           <div><span>Item IDs</span><b id="itemCount">0</b></div>
@@ -123,7 +134,6 @@
   </div>
 
   <div id="toast" class="toast" role="status"></div>
-
   <script src="src/compiler.js"></script>
   <script src="src/optimizer.js"></script>
   <script src="src/interpreter.js"></script>
@@ -148,6 +158,7 @@
       const source = el('source'), lineNumbers = el('lineNumbers');
       let rawCode = '', optCode = '', activeCode = '', machine = null, timer = null;
       let gdText = '', gdResult = null, compact = false;
+      let inputMode = 'pseudo';
 
       function normalizeSource(text) {
         const lines = text.replace(/;\s*/g, '\n').split(/\r?\n/);
@@ -174,8 +185,14 @@
       function updateLines() {
         const lines = source.value.split('\n').length;
         lineNumbers.textContent = Array.from({length: lines}, (_, i) => i + 1).join('\n');
-        const vars = (source.value.match(/\bvar\b/g) || []).length + (source.value.match(/\b[a-zA-Z_]\w*\s*=\s*/g) || []).length;
-        el('sourceMeta').textContent = lines + ' línea' + (lines === 1 ? '' : 's') + ' · ' + vars + ' variable' + (vars === 1 ? '' : 's');
+        if (inputMode === 'bf') {
+          const chars = source.value.length;
+          el('sourceMeta').textContent = chars + ' operador' + (chars === 1 ? '' : 'es') + ' BF válid' + (chars === 1 ? 'o' : 'os');
+        } else {
+          const vars = (source.value.match(/\bvar\b/g) || []).length + (source.value.match(/\b[a-zA-Z_]\w*\s*=\s*/g) || []).length;
+          el('sourceMeta').textContent = lines + ' línea' + (lines === 1 ? '' : 's') + ' · ' + vars + ' variable' + (vars === 1 ? '' : 's');
+        }
+        updateDirectWarning();
       }
 
       function showToast(text) {
@@ -191,8 +208,17 @@
       function compileProgram() {
         stop();
         try {
-          const result = compile(normalizeSource(source.value));
-          rawCode = result.raw;
+          let result, labels = {}, tapeSize = 30000;
+          if (inputMode === 'bf') {
+            rawCode = filterBrainfuck(source.value);
+            result = { tapeSize: 30000, labels: {} };
+          } else {
+            result = compile(normalizeSource(source.value));
+            rawCode = result.raw;
+            labels = result.labels || {};
+            tapeSize = result.tapeSize || 30000;
+          }
+
           const optimized = optimize(rawCode);
           optCode = optimized.code;
           activeCode = rawCode;
@@ -203,15 +229,15 @@
           const saved = rawCode.length ? Math.max(0, Math.round((1 - optCode.length / rawCode.length) * 100)) : 0;
           el('savedStat').textContent = saved + '% ahorrado';
 
-          gdResult = translate(activeCode, { itemBase: 1, groupBase: 1, wrap8: true, tick: 0.02, labels: result.labels });
+          gdResult = translate(activeCode, { itemBase: 1, groupBase: 1, wrap8: true, tick: 0.02, labels });
           gdText = formatText(gdResult);
           renderGD(gdResult);
-          machine = new BFMachine(rawCode, { tapeSize: result.tapeSize || 30000 });
+          machine = new BFMachine(rawCode, { tapeSize });
           renderTape();
-          showToast('Programa compilado');
+          showToast(inputMode === 'bf' ? 'Brainfuck compilado directamente' : 'Programa compilado');
         } catch (error) {
           el('bfOutput').textContent = 'Error: ' + error.message;
-          el('triggerRows').innerHTML = '<tr><td colspan="5" class="empty-row">Revisa el pseudocódigo</td></tr>';
+          el('triggerRows').innerHTML = '<tr><td colspan="5" class="empty-row">Revisa la entrada</td></tr>';
           showToast(error.message);
         }
       }
@@ -263,20 +289,82 @@
         }).join('') : '<tr><td colspan="5" class="empty-row">Sin triggers generados</td></tr>';
       }
 
-      async function copy(text) {
-        try { await navigator.clipboard.writeText(text); showToast('Copiado al portapapeles'); }
-        catch (_) { showToast('No se pudo copiar'); }
+      function getGDJson() {
+        if (!gdResult) return JSON.stringify({ items: [], triggers: [], groups: [] }, null, 2);
+        return JSON.stringify({
+          format: 'gd-brainfuck-triggers',
+          entryGroup: gdResult.entryGroup,
+          opts: gdResult.opts,
+          items: gdResult.items,
+          groups: gdResult.groups,
+          triggers: gdResult.triggers,
+          stats: gdResult.stats,
+          warnings: gdResult.warnings
+        }, null, 2);
+      }
+
+      function downloadGDJson() {
+        const blob = new Blob([getGDJson()], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'gd-brainfuck-triggers.json';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        showToast('JSON descargado');
+      }
+
+      function filterBrainfuck(text) {
+        return text.replace(/[^><+\-.\[\],]/g, '');
+      }
+
+      function getBracketWarning(code) {
+        let depth = 0;
+        for (const ch of code) {
+          if (ch === '[') depth++;
+          if (ch === ']') depth--;
+          if (depth < 0) return 'Aviso: hay un «]» sin «[» correspondiente.';
+        }
+        if (depth > 0) return 'Aviso: faltan ' + depth + ' corchete' + (depth === 1 ? '' : 's') + ' «]» para cerrar el bucle.';
+        return '';
+      }
+
+      function updateDirectWarning() {
+        const warning = el('inputWarning');
+        if (!warning) return;
+        const message = inputMode === 'bf' ? getBracketWarning(source.value) : '';
+        warning.hidden = !message;
+        warning.textContent = message;
       }
 
       source.addEventListener('scroll', () => { lineNumbers.scrollTop = source.scrollTop; });
-      source.addEventListener('input', updateLines);
+      source.addEventListener('input', () => {
+        if (inputMode === 'bf') {
+          const start = source.selectionStart;
+          source.value = filterBrainfuck(source.value);
+          source.setSelectionRange(Math.min(start, source.value.length), Math.min(start, source.value.length));
+        }
+        updateLines();
+      });
+      el('inputMode').addEventListener('change', (e) => {
+        inputMode = e.target.value;
+        el('exampleSelect').hidden = inputMode === 'bf';
+        el('source').setAttribute('aria-label', inputMode === 'bf' ? 'Editor de Brainfuck directo' : 'Editor de pseudocódigo');
+        if (inputMode === 'bf') {
+          source.value = filterBrainfuck(source.value);
+        }
+        updateLines();
+      });
       el('compileBtn').addEventListener('click', compileProgram);
       document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key === 'Enter') compileProgram(); });
       el('exampleSelect').addEventListener('change', (e) => { source.value = examples[e.target.value]; updateLines(); });
       el('rawTab').addEventListener('click', () => { activeCode = rawCode; el('rawTab').classList.add('active'); el('optTab').classList.remove('active'); setCode(rawCode); });
       el('optTab').addEventListener('click', () => { activeCode = optCode; el('optTab').classList.add('active'); el('rawTab').classList.remove('active'); setCode(optCode); });
       el('copyBtn').addEventListener('click', () => copy(activeCode));
-      el('copyTextBtn').addEventListener('click', () => copy(gdText));
+      el('copyJsonBtn').addEventListener('click', () => copy(getGDJson()));
+      el('downloadJsonBtn').addEventListener('click', downloadGDJson);
       el('stepBtn').addEventListener('click', step);
       el('resetBtn').addEventListener('click', () => { if (!machine) return; machine.reset(); renderTape(); });
       el('playBtn').addEventListener('click', () => {

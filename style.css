@@ -50,6 +50,7 @@ button, select { cursor: pointer; }
 .brand h1 { margin: 0 0 2px; font-size: 16px; letter-spacing: -.2px; }
 .brand p { margin: 0; color: var(--muted); font-size: 11px; }
 .top-actions, .playback { display: flex; align-items: center; gap: 8px; }
+.top-actions { gap: 10px; }
 .status-pill {
   display: flex; align-items: center; gap: 7px;
   height: 32px; padding: 0 10px;
@@ -209,3 +210,36 @@ td { height: 38px; border-bottom: 1px solid var(--line-soft); color: #cbd2df; }
   .execution-bar { grid-template-columns: 1fr 55px 1fr; }
   .segmented button { padding: 0 7px; }
 }
+
+.importer-link {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #3a4050;
+  border-radius: 7px;
+  padding: 0 10px;
+  color: var(--purple-2);
+  background: rgba(139,124,246,.06);
+  text-decoration: none;
+  font-size: 11px;
+  font-weight: 700;
+}
+.importer-link:hover { border-color: var(--purple); background: rgba(139,124,246,.12); }
+.selectors { display: flex; gap: 7px; }
+.mode-select { min-width: 138px; border-color: #4c4778; color: #dcd8ff; }
+.input-warning {
+  position: absolute;
+  left: 12px;
+  bottom: 62px;
+  z-index: 3;
+  max-width: calc(100% - 24px);
+  border: 1px solid rgba(242,173,103,.35);
+  border-radius: 6px;
+  padding: 7px 9px;
+  color: #ffd39f;
+  background: rgba(67,48,28,.96);
+  font-size: 10px;
+}
+.editor-panel { position: relative; }
+.gd-actions { display: flex; gap: 6px; }
+.gd-actions .copy-btn.inline { height: 32px; }
