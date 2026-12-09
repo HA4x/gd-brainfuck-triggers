@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0d12">
+  <title>gd-brainfuck-triggers</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"><span>&gt;</span></div>
+        <div>
+          <h1>gd-brainfuck-triggers</h1>
+          <p>Pseudocódigo → Brainfuck → Geometry Dash</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="status-pill"><i></i> 8-bit compiler</span>
+        <button id="themeBtn" class="icon-btn" type="button" title="Cambiar contraste" aria-label="Cambiar contraste">◐</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="panel editor-panel">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow">ENTRADA</span>
+            <h2>Pseudocódigo</h2>
+          </div>
+          <select id="exampleSelect" aria-label="Ejemplos">
+            <option value="sum">Suma: a + b</option>
+            <option value="if">Condicional if</option>
+            <option value="loop">Bucle repeat</option>
+            <option value="text">Texto con out</option>
+          </select>
+        </div>
+        <div class="editor-wrap">
+          <div id="lineNumbers" class="line-numbers" aria-hidden="true">1</div>
+          <textarea id="source" spellcheck="false" aria-label="Editor de pseudocódigo">a = 3; b = 4; c = a + b;</textarea>
+        </div>
+        <div class="editor-footer">
+          <span id="sourceMeta">1 línea · 0 variables</span>
+          <button id="compileBtn" class="primary-btn" type="button"><span>Compilar</span><kbd>Ctrl ↵</kbd></button>
+        </div>
+      </section>
+
+      <section class="panel code-panel">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow">GENERADO</span>
+            <h2>Brainfuck</h2>
+          </div>
+          <div class="segmented" role="tablist" aria-label="Versión de código">
+            <button id="rawTab" class="active" type="button" role="tab">Sin optimizar</button>
+            <button id="optTab" type="button" role="tab">Optimizado</button>
+          </div>
+        </div>
+        <div class="code-output">
+          <button id="copyBtn" class="copy-btn" type="button" title="Copiar código">⧉ <span>Copiar</span></button>
+          <pre><code id="bfOutput">Pulsa “Compilar” para generar el código.</code></pre>
+        </div>
+        <div class="code-stats">
+          <span><b id="rawCount">—</b> instrucciones</span>
+          <span><b id="optCount">—</b> optimizadas</span>
+          <span id="savedStat" class="accent">— ahorrado</span>
+        </div>
+      </section>
+
+      <section class="panel tape-panel">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow">SIMULADOR</span>
+            <h2>Cinta de memoria</h2>
+          </div>
+          <div class="playback">
+            <button id="resetBtn" class="icon-btn" type="button" title="Reiniciar">↺</button>
+            <button id="stepBtn" class="icon-btn" type="button" title="Paso siguiente">›</button>
+            <button id="playBtn" class="primary-small" type="button">▶ Reproducir</button>
+          </div>
+        </div>
+        <div class="tape-viewport">
+          <div id="tape" class="tape"></div>
+        </div>
+        <div class="execution-bar">
+          <div class="instruction"><span>INSTRUCCIÓN</span><code id="currentInstruction">—</code></div>
+          <div class="steps"><span>PASOS</span><b id="stepCount">0</b></div>
+          <div class="output-box"><span>OUTPUT</span><code id="bfOutputText">—</code></div>
+        </div>
+      </section>
+
+      <section class="panel gd-panel">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow">GEOMETRY DASH</span>
+            <h2>Triggers estructurados</h2>
+          </div>
+          <button id="copyTextBtn" class="copy-btn inline" type="button">⧉ <span>Copiar lista</span></button>
+        </div>
+        <div class="gd-summary">
+          <div><span>Item IDs</span><b id="itemCount">0</b></div>
+          <div><span>Pickup</span><b id="pickupCount">0</b></div>
+          <div><span>Count</span><b id="countCount">0</b></div>
+          <div><span>Spawn</span><b id="spawnCount">0</b></div>
+        </div>
+        <div class="gd-content">
+          <aside>
+            <span class="eyebrow">ITEMS</span>
+            <div id="itemList" class="item-list"><p class="empty">Sin items</p></div>
+          </aside>
+          <div class="trigger-table-wrap">
+            <span class="eyebrow">TRIGGERS</span>
+            <table>
+              <thead><tr><th>Tipo</th><th>Grupo</th><th>Item</th><th>Acción</th><th>Destino</th></tr></thead>
+              <tbody id="triggerRows"><tr><td colspan="5" class="empty-row">Compila un programa para ver los triggers</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="src/compiler.js"></script>
+  <script src="src/optimizer.js"></script>
+  <script src="src/interpreter.js"></script>
+  <script src="src/gd.js"></script>
+  <script>
+    (() => {
+      'use strict';
+      const compile = GDBF.compile;
+      const optimize = GDBF.optimize;
+      const translate = GDBF.translate;
+      const formatText = GDBF.formatText;
+      const BFMachine = GDBF.BFMachine;
+
+      const examples = {
+        sum: 'a = 3; b = 4; c = a + b;',
+        if: 'var x = 1\nvar y = 0\nif x == 1\n  y = 7\nelse\n  y = 2\nend',
+        loop: 'var i = 3\nvar x = 0\nrepeat i\n  x++\nend',
+        text: 'out "Hola GD"'
+      };
+
+      const el = (id) => document.getElementById(id);
+      const source = el('source'), lineNumbers = el('lineNumbers');
+      let rawCode = '', optCode = '', activeCode = '', machine = null, timer = null;
+      let gdText = '', gdResult = null, compact = false;
+
+      function normalizeSource(text) {
+        const lines = text.replace(/;\s*/g, '\n').split(/\r?\n/);
+        const declared = new Set();
+        const out = [];
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line) continue;
+
+          const varMatch = /^var\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(line);
+          if (varMatch) declared.add(varMatch[1]);
+
+          const assignment = /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$/.exec(line);
+          if (assignment && !varMatch && !declared.has(assignment[1])) {
+            declared.add(assignment[1]);
+            out.push('var ' + line);
+          } else {
+            out.push(line);
+          }
+        }
+        return out.join('\n');
+      }
+
+      function updateLines() {
+        const lines = source.value.split('\n').length;
+        lineNumbers.textContent = Array.from({length: lines}, (_, i) => i + 1).join('\n');
+        const vars = (source.value.match(/\bvar\b/g) || []).length + (source.value.match(/\b[a-zA-Z_]\w*\s*=\s*/g) || []).length;
+        el('sourceMeta').textContent = lines + ' línea' + (lines === 1 ? '' : 's') + ' · ' + vars + ' variable' + (vars === 1 ? '' : 's');
+      }
+
+      function showToast(text) {
+        const toast = el('toast'); toast.textContent = text; toast.classList.add('show');
+        clearTimeout(showToast.timer); showToast.timer = setTimeout(() => toast.classList.remove('show'), 1800);
+      }
+
+      function setCode(code) {
+        el('bfOutput').textContent = code || '(el programa no genera código)';
+        el('bfOutput').scrollTop = 0;
+      }
+
+      function compileProgram() {
+        stop();
+        try {
+          const result = compile(normalizeSource(source.value));
+          rawCode = result.raw;
+          const optimized = optimize(rawCode);
+          optCode = optimized.code;
+          activeCode = rawCode;
+          el('rawTab').classList.add('active'); el('optTab').classList.remove('active');
+          setCode(rawCode);
+          el('rawCount').textContent = rawCode.length;
+          el('optCount').textContent = optCode.length;
+          const saved = rawCode.length ? Math.max(0, Math.round((1 - optCode.length / rawCode.length) * 100)) : 0;
+          el('savedStat').textContent = saved + '% ahorrado';
+
+          gdResult = translate(activeCode, { itemBase: 1, groupBase: 1, wrap8: true, tick: 0.02, labels: result.labels });
+          gdText = formatText(gdResult);
+          renderGD(gdResult);
+          machine = new BFMachine(rawCode, { tapeSize: result.tapeSize || 30000 });
+          renderTape();
+          showToast('Programa compilado');
+        } catch (error) {
+          el('bfOutput').textContent = 'Error: ' + error.message;
+          el('triggerRows').innerHTML = '<tr><td colspan="5" class="empty-row">Revisa el pseudocódigo</td></tr>';
+          showToast(error.message);
+        }
+      }
+
+      function renderTape() {
+        if (!machine) {
+          el('tape').innerHTML = '<div class="tape-placeholder">Compila el programa para inicializar la cinta</div>'; return;
+        }
+        const tapeEl = el('tape'); tapeEl.innerHTML = '';
+        const first = Math.max(0, machine.ptr - 5);
+        const last = Math.min(machine.tape.length - 1, Math.max(machine.ptr + 10, first + 15));
+        for (let i = first; i <= last; i++) {
+          const cell = document.createElement('div');
+          cell.className = 'cell' + (i === machine.ptr ? ' pointer' : '') + (i === machine.lastChanged ? ' changed' : '');
+          cell.innerHTML = '<span class="pointer-arrow">▼</span><b>' + machine.tape[i] + '</b><small>' + i + '</small>';
+          tapeEl.appendChild(cell);
+        }
+        el('stepCount').textContent = machine.steps;
+        el('currentInstruction').textContent = machine.currentChar() || 'fin';
+        el('bfOutputText').textContent = machine.outputText() || '—';
+      }
+
+      function step() {
+        if (!machine) compileProgram();
+        if (!machine || machine.halted) return;
+        machine.step(); renderTape();
+      }
+
+      function stop() {
+        clearInterval(timer); timer = null; el('playBtn').textContent = '▶ Reproducir';
+      }
+
+      function renderGD(res) {
+        el('itemCount').textContent = res.items.length;
+        el('pickupCount').textContent = res.stats.pickup;
+        el('countCount').textContent = res.stats.count;
+        el('spawnCount').textContent = res.stats.spawn;
+        el('itemList').innerHTML = res.items.length ? res.items.map((it) =>
+          '<div class="item"><span>ID ' + it.item + '</span><code>celda ' + it.cell + '</code><small>' + it.name + '</small></div>'
+        ).join('') : '<p class="empty">Sin items</p>';
+
+        el('triggerRows').innerHTML = res.triggers.length ? res.triggers.map((t) => {
+          let action = '', destination = '—';
+          if (t.type === 'Pickup') action = (t.override ? 'Override = ' : 'Count ') + (t.count > 0 ? '+' : '') + t.count;
+          if (t.type === 'Count') action = 'Count ' + ({equals:'=',larger:'>',smaller:'<'}[t.mode]) + ' ' + t.target;
+          if (t.type === 'Count') destination = 'G ' + t.spawn;
+          if (t.type === 'Spawn') { action = 'Spawn'; destination = 'G ' + t.target; }
+          return '<tr><td><span class="tag ' + t.type.toLowerCase() + '">' + t.type + '</span></td><td>G ' + t.group + '</td><td>' + (t.item || '—') + '</td><td>' + action + '</td><td>' + destination + '</td></tr>';
+        }).join('') : '<tr><td colspan="5" class="empty-row">Sin triggers generados</td></tr>';
+      }
+
+      async function copy(text) {
+        try { await navigator.clipboard.writeText(text); showToast('Copiado al portapapeles'); }
+        catch (_) { showToast('No se pudo copiar'); }
+      }
+
+      source.addEventListener('scroll', () => { lineNumbers.scrollTop = source.scrollTop; });
+      source.addEventListener('input', updateLines);
+      el('compileBtn').addEventListener('click', compileProgram);
+      document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key === 'Enter') compileProgram(); });
+      el('exampleSelect').addEventListener('change', (e) => { source.value = examples[e.target.value]; updateLines(); });
+      el('rawTab').addEventListener('click', () => { activeCode = rawCode; el('rawTab').classList.add('active'); el('optTab').classList.remove('active'); setCode(rawCode); });
+      el('optTab').addEventListener('click', () => { activeCode = optCode; el('optTab').classList.add('active'); el('rawTab').classList.remove('active'); setCode(optCode); });
+      el('copyBtn').addEventListener('click', () => copy(activeCode));
+      el('copyTextBtn').addEventListener('click', () => copy(gdText));
+      el('stepBtn').addEventListener('click', step);
+      el('resetBtn').addEventListener('click', () => { if (!machine) return; machine.reset(); renderTape(); });
+      el('playBtn').addEventListener('click', () => {
+        if (timer) { stop(); return; }
+        if (!machine) compileProgram();
+        el('playBtn').textContent = '■ Detener';
+        timer = setInterval(() => { if (!machine || machine.halted) stop(); else step(); }, 70);
+      });
+      el('themeBtn').addEventListener('click', () => { compact = !compact; document.body.classList.toggle('high-contrast', compact); });
+
+      updateLines();
+      compileProgram();
+    })();
+  </script>
+</body>
+</html>
